@@ -176,6 +176,25 @@ export class NexweaveApi {
     return (await response.json()) as T;
   }
 
+  reference<T>(
+    spaceId: string,
+    path: string,
+    body?: unknown,
+    key?: string,
+    method = "POST",
+  ) {
+    return this.request<T>(
+      `/spaces/${spaceId}/reference-checks${path}`,
+      body === undefined
+        ? {}
+        : {
+            method,
+            headers: key ? { "Idempotency-Key": key } : {},
+            body: JSON.stringify(body),
+          },
+    );
+  }
+
   authConfig() {
     return this.request<{
       provider: "local" | "oidc";

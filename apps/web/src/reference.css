@@ -1,0 +1,138 @@
+.reference-page {
+  display: grid;
+  gap: 20px;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+.reference-page .panel {
+  padding: 24px;
+}
+.reference-page h1 {
+  font-size: 28px;
+  margin: 8px 0;
+}
+.reference-page h2 {
+  font-size: 19px;
+}
+.reference-page label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.reference-page select,
+.reference-page input,
+.reference-page textarea {
+  padding: 9px;
+  border: 1px solid var(--nw-line);
+  border-radius: 6px;
+  background: var(--nw-surface-2);
+  color: var(--nw-text);
+}
+.reference-page textarea:disabled,
+.reference-page select:disabled {
+  opacity: 1;
+  -webkit-text-fill-color: var(--nw-text-secondary);
+  color: var(--nw-text-secondary);
+}
+.reference-page textarea {
+  min-height: 80px;
+}
+.reference-page details {
+  margin: 12px 0;
+}
+.reference-page summary {
+  cursor: pointer;
+}
+.reference-page pre {
+  max-height: 350px;
+  overflow: auto;
+  font-size: 12px;
+}
+.reference-page code {
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+.reference-actions,
+.reference-filters {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: end;
+  margin: 16px 0;
+}
+.reference-filters input {
+  max-width: 110px;
+}
+.reference-table {
+  overflow-x: auto;
+}
+.reference-page table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.reference-page th,
+.reference-page td {
+  padding: 10px;
+  text-align: left;
+  border-bottom: 1px solid var(--nw-line);
+}
+.reference-page th {
+  font-weight: 600;
+  background: var(--nw-surface-2);
+  color: var(--nw-text-secondary);
+}
+.reference-page p {
+  font-size: 13px;
+  line-height: 1.7;
+}
+.reference-page button {
+  margin: 3px;
+  padding: 8px 12px;
+}
+.reference-metrics {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+.reference-metrics div {
+  padding: 15px;
+  background: var(--nw-surface-2);
+  color: var(--nw-text);
+  border-radius: 8px;
+}
+.reference-metrics span {
+  display: block;
+  font-size: 12px;
+}
+.reference-metrics strong {
+  font-size: 21px;
+}
+.reference-form {
+  display: grid;
+  gap: 12px;
+}
+.reference-alert {
+  background: var(--nw-surface-3);
+  color: var(--nw-danger-text);
+  border: 1px solid var(--nw-danger);
+  padding: 14px;
+  border-radius: 8px;
+}
+.reference-page .eyebrow {
+  color: var(--nw-text-muted);
+  letter-spacing: 1px;
+}
+@media (max-width: 800px) {
+  .reference-metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .reference-page .panel {
+    padding: 14px;
+  }
+}
+.reference-alert {
+  position: sticky;
+  top: 12px;
+  z-index: 3;
+}

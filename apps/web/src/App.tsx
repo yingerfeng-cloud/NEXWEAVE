@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 
+import { ReferenceCheck } from "./ReferenceCheck";
 import { AdminPage } from "./AdminPage";
 import { isDeveloperEnvironment, messageOf, NexweaveApi } from "./api";
 import { CompileCenter } from "./CompileCenter";
@@ -52,6 +53,7 @@ const NAVIGATION: readonly NavigationItem[] = [
   { key: "reviews", label: "审核", group: "知识治理" },
   { key: "quality", label: "质量", group: "知识治理" },
   { key: "releases", label: "发布", group: "知识治理" },
+  { key: "reference-checks", label: "排温异常核查", group: "智能使用" },
   { key: "ask", label: "Ask NEXWEAVE", group: "智能使用" },
   { key: "integrations", label: "集成", group: "系统" },
   {
@@ -265,6 +267,13 @@ export function App() {
             spaces={spaces}
             spaceId={selectedSpaceId}
             onNavigate={navigate}
+          />
+        )}
+        {route === "reference-checks" && (
+          <ReferenceCheck
+            key={selectedSpaceId}
+            api={api}
+            spaceId={selectedSpaceId}
           />
         )}
         {route === "spaces" && (

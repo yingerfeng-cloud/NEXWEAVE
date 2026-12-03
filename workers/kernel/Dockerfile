@@ -19,6 +19,7 @@ COPY requirements/runtime.txt requirements/runtime.lock requirements/
 RUN pip install --no-cache-dir --requirement requirements/runtime.txt --constraint requirements/runtime.lock
 
 COPY apps/api/src apps/api/src
+COPY scenarios scenarios
 COPY packages/domain packages/domain
 COPY packages/application packages/application
 COPY packages/contracts packages/contracts
