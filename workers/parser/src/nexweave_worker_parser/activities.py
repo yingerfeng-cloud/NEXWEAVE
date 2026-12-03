@@ -220,10 +220,24 @@ class SourceActivities:
                             "bytes": len(content),
                         }
                     )
-            persisted = await self._repository.persist_parse_result(manifest, run_id)
+            persist_task = asyncio.create_task(
+                self._repository.persist_parse_result(manifest, run_id)
+            )
+            while True:
+                try:
+                    persisted = await asyncio.wait_for(asyncio.shield(persist_task), timeout=3.0)
+                    break
+                except TimeoutError:
+                    activity.heartbeat({"parse_job_id": str(parse_job_id), "step": "persist"})
         except asyncio.CancelledError:
             if "parse_task" in locals():
                 parse_task.cancel()
+            if "persist_task" in locals():
+                persist_task.cancel()
+                try:
+                    await persist_task
+                except asyncio.CancelledError:
+                    pass
             raise
         except ParserPolicyError as exc:
             _raise_activity_error(exc.code, exc.detail, retryable=False)

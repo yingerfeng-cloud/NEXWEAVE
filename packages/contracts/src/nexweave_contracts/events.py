@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from pydantic import UUID7, Field, field_validator
 
@@ -18,7 +19,7 @@ class EventEnvelope(ContractModel):
     dataschema: str
     tenant_id: UUID7
     space_id: UUID7 | None = None
-    aggregate_id: UUID7
+    aggregate_id: UUID
     aggregate_version: int = Field(ge=1)
     correlation_id: UUID7
     causation_id: UUID7 | None = None

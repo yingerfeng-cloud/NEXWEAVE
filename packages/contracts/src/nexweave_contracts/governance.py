@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from pydantic import UUID7, Field, model_validator
 
@@ -146,7 +147,7 @@ class AuditLogResponse(ContractModel):
     actor_id: UUID7
     action: str
     resource_type: str
-    resource_id: UUID7 | None = None
+    resource_id: UUID | None = None
     trace_id: str | None = None
     outcome: str
     metadata: dict[str, Any]

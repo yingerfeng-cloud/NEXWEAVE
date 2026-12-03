@@ -41,6 +41,7 @@ def test_implementation_matches_reviewed_openapi_snapshot() -> None:
         "/api/v1/source-versions/{version_id}/segments",
         "/api/v1/source-versions/{version_id}/preview",
         "/api/v1/source-versions/{version_id}/invalidate",
+        "/api/v1/spaces/{space_id}/reference-checks/runs/{run_id}/observations/{observation_id}/source-row",
     }.issubset(committed["paths"])
     assert "/api/v1/sources" not in committed["paths"]
     assert committed["components"]["securitySchemes"]["OIDC Bearer"] == {

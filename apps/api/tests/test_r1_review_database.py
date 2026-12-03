@@ -25,7 +25,7 @@ CHECKSUM = "sha256:" + "a" * 64
 
 
 @pytest.fixture
-async def system():
+async def system(request):
     url = os.environ.get("NEXWEAVE_REVIEW_DATABASE_URL")
     if not url:
         pytest.skip("Set NEXWEAVE_REVIEW_DATABASE_URL to an isolated migrated PostgreSQL database")
@@ -257,6 +257,7 @@ async def system():
             object_value={"value": 70},
             statement="Pump " + label + " temperature is 70 degC.",
             confidence_level="HIGH",
+            scope=getattr(request, "param", {}),
             provenance={},
         )
         evidence = await put(
@@ -391,8 +392,10 @@ async def system():
             suite=UUID(suite["id"]),
             user=user,
             put=put,
+            app=app,
             client=client,
             headers=headers,
+            claim_scope=getattr(request, "param", {}),
         )
     await database.close()
 

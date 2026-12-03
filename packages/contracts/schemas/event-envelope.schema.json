@@ -14,7 +14,7 @@
   "additionalProperties": false,
   "properties": {
     "aggregate_id": {
-      "format": "uuid7",
+      "format": "uuid",
       "title": "Aggregate Id",
       "type": "string"
     },

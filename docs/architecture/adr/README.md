@@ -4,6 +4,7 @@ ADR-0001—0018 已在 M0 冻结；ADR-0019 冻结 M1；ADR-0020 冻结 M2 Tempo
 
 | ADR | 主题 | 状态 |
 |---|---|---|
+| [ADR-0042](ADR-0042-reference-trial-id-compatibility.md) | 本地试用新核查单UUIDv7、历史审计/事件引用兼容与列表辨认 | Accepted for implementation（2026-10-25） |
 | ADR-0001 | NEXWEAVE 独立产品与 GridCrew API 集成 | Accepted |
 | ADR-0002 | Monorepo、模块化单体与独立 Worker | Accepted |
 | ADR-0003 | Python/FastAPI 产品核心 | Accepted |
@@ -46,3 +47,6 @@ ADR-0038：[R1 Review 信任与门禁修复](ADR-0038-r1-review-remediation.md)�
 ADR-0039：[R1 Web 操作与 OIDC 会话](ADR-0039-r1-web-operation-closure.md)，本轮用户授权；真实 Web 质量失败保持阻断，尚未宣称完整验收。
 
 ADR-0040：[R1 文本与预测可验收边界](ADR-0040-r1-text-forecast-acceptance.md)，本轮R1授权，执行延续至2026-10-18；包含真实Provider/投影、字面关系、协变量/取消、空间配置选择与审核投递恢复。B的旧失败保留；当前完整门禁仍有外部阻塞，见C报告。
+
+- [ADR-0041 观测参考与人工核查](ADR-0041-observation-reference-check.md)：11G 定向增量，不是平台 R2/M10。
+- [ADR-0043 核查对象、原始行与默认问答版本](ADR-0043-reference-review-remediation.md)：2026-12-02 第一轮复评整改。

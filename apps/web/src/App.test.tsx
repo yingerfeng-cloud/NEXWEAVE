@@ -71,7 +71,7 @@ test("restores a trusted session and opens the real M3 source center", async () 
     screen
       .getByRole("navigation", { name: "主导航" })
       .querySelectorAll("button"),
-  ).toHaveLength(17);
+  ).toHaveLength(18);
   expect(screen.getByRole("button", { name: "任务" })).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "资料" }));

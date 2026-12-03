@@ -32,6 +32,9 @@ from nexweave_api.integration_routes import router as integration_router
 from nexweave_api.knowledge_routes import router as knowledge_router
 from nexweave_api.m1_routes import router as m1_router
 from nexweave_api.object_storage import ClamAvInstreamMalwareScanner, S3ObjectStorage
+from nexweave_api.reference_execution import ReferenceDelivery
+from nexweave_api.reference_repository import ReferenceRepository
+from nexweave_api.reference_routes import router as reference_router
 from nexweave_api.release_routes import router as release_router
 from nexweave_api.repository import PlatformRepository
 from nexweave_api.review_delivery import ReviewDelivery
@@ -99,6 +102,7 @@ def create_app(
             await resolved_object_storage.ensure_bucket()
         recovery_task = None
         review_recovery_task = None
+        reference_recovery_task = None
         if manage_runtime_services:
             forecast_repository = ForecastRepository(
                 resolved_database,
@@ -115,6 +119,12 @@ def create_app(
                 ),
             )
             recovery_task = asyncio.create_task(recovery.run())
+            reference_recovery_task = asyncio.create_task(
+                ReferenceDelivery(
+                    ReferenceRepository(forecast_repository, resolved_object_storage),
+                    resolved_workflow_gateway,
+                ).run()
+            )
             review_recovery_task = asyncio.create_task(
                 ReviewDelivery(
                     cast(IntegrationRepository, resolved_repository), resolved_workflow_gateway
@@ -123,6 +133,10 @@ def create_app(
         try:
             yield
         finally:
+            if reference_recovery_task:
+                reference_recovery_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await reference_recovery_task
             if review_recovery_task:
                 review_recovery_task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -156,6 +170,10 @@ def create_app(
     application.state.forecast_repository = ForecastRepository(
         resolved_database, cast(IntegrationRepository, resolved_repository), resolved_settings
     )
+    application.state.reference_repository = ReferenceRepository(
+        application.state.forecast_repository, resolved_object_storage
+    )
+    application.include_router(reference_router)
     application.include_router(forecast_router)
     application.include_router(m1_router)
     application.include_router(auth_router)

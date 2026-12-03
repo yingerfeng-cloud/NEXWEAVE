@@ -81,6 +81,9 @@ describe("M7 trusted consumption pages", () => {
     } as unknown as NexweaveApi;
     render(<AskCenter api={api} spaceId={release.space_id} />);
     await screen.findByText("2.0.0");
+    fireEvent.change(screen.getByRole("combobox", { name: "当前发布" }), {
+      target: { value: release.id },
+    });
     fireEvent.change(screen.getByPlaceholderText("向当前发布提问…"), {
       target: { value: "   " },
     });
@@ -110,9 +113,73 @@ describe("M7 trusted consumption pages", () => {
     expect(screen.getByRole("button", { name: "发送问题" })).toBeEnabled();
   });
 
+  it("resolves the stable pointer for each default question, including after a rollback", async () => {
+    const newer = { ...release, id: "latest-release", version: "2.0.0" };
+    const stableReleaseId = vi
+      .fn()
+      .mockResolvedValueOnce(newer.id)
+      .mockResolvedValueOnce(release.id);
+    const askRelease = vi.fn().mockImplementation(async (id: string) => ({
+      release_id: id,
+      question: "Pump temperature",
+      status: "COMPLETED",
+      direct_answer: id === newer.id ? "新版本摘录" : "稳定版本摘录",
+      citations: [],
+    }));
+    const api = {
+      releases: vi.fn().mockResolvedValue({ items: [newer, release] }),
+      stableReleaseId,
+      askRelease,
+    } as unknown as NexweaveApi;
+    render(<AskCenter api={api} spaceId={release.space_id} />);
+    await screen.findByRole("option", { name: "跟随稳定发布" });
+    fireEvent.change(screen.getByPlaceholderText("向当前发布提问…"), {
+      target: { value: "Pump temperature" },
+    });
+    const send = screen.getByRole("button", { name: "发送问题" });
+    fireEvent.click(send);
+    await screen.findByText("新版本摘录");
+    fireEvent.click(send);
+    await screen.findByText("稳定版本摘录");
+    fireEvent.change(screen.getByRole("combobox", { name: "当前发布" }), {
+      target: { value: newer.id },
+    });
+    fireEvent.click(send);
+    await screen.findByText("新版本摘录");
+    expect(stableReleaseId.mock.calls).toEqual([
+      [release.space_id],
+      [release.space_id],
+    ]);
+    expect(askRelease.mock.calls.map(([id]) => id)).toEqual([
+      newer.id,
+      release.id,
+      newer.id,
+    ]);
+  });
+
+  it("requires an explicit version when there is no stable pointer", async () => {
+    const askRelease = vi.fn();
+    const api = {
+      releases: vi.fn().mockResolvedValue({ items: [release] }),
+      stableReleaseId: vi.fn().mockResolvedValue(null),
+      askRelease,
+    } as unknown as NexweaveApi;
+    render(<AskCenter api={api} spaceId={release.space_id} />);
+    await screen.findByRole("option", { name: "跟随稳定发布" });
+    fireEvent.change(screen.getByPlaceholderText("向当前发布提问…"), {
+      target: { value: "Pump temperature" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "发送问题" }));
+    await screen.findByText(
+      "当前空间没有可用的稳定发布。请选择一个已发布版本。",
+    );
+    expect(askRelease).not.toHaveBeenCalled();
+  });
+
   it("renders an explicit evidence refusal returned by the fixed Release API", async () => {
     const api = {
       releases: vi.fn().mockResolvedValue({ items: [release] }),
+      stableReleaseId: vi.fn().mockResolvedValue(release.id),
       askRelease: vi.fn().mockResolvedValue({
         id: "018f0000-0000-7000-8000-000000000007",
         release_id: release.id,
@@ -149,6 +216,7 @@ describe("M7 trusted consumption pages", () => {
     };
     const api = {
       releases: vi.fn().mockResolvedValue({ items: [release] }),
+      stableReleaseId: vi.fn().mockResolvedValue(release.id),
       askRelease: vi.fn().mockResolvedValue({
         id: "answer-1",
         release_id: release.id,
