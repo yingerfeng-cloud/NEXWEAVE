@@ -6950,6 +6950,58 @@
         "title": "ReferenceKnowledge",
         "type": "object"
       },
+      "ReferenceSourceRow": {
+        "additionalProperties": false,
+        "properties": {
+          "cells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cells",
+            "type": "array"
+          },
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Columns",
+            "type": "array"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "observation_id": {
+            "title": "Observation Id",
+            "type": "string"
+          },
+          "row_index": {
+            "minimum": 1.0,
+            "title": "Row Index",
+            "type": "integer"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "source_version_id": {
+            "format": "uuid",
+            "title": "Source Version Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "observation_id",
+          "source_version_id",
+          "filename",
+          "sha256",
+          "row_index",
+          "columns",
+          "cells"
+        ],
+        "title": "ReferenceSourceRow",
+        "type": "object"
+      },
       "RelationListResponse": {
         "additionalProperties": false,
         "properties": {
@@ -23123,6 +23175,73 @@
           }
         ],
         "summary": "Detail",
+        "tags": [
+          "reference-checks"
+        ]
+      }
+    },
+    "/api/v1/spaces/{space_id}/reference-checks/runs/{run_id}/observations/{observation_id}/source-row": {
+      "get": {
+        "operationId": "source_row_api_v1_spaces__space_id__reference_checks_runs__run_id__observations__observation_id__source_row_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "space_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Space Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "observation_id",
+            "required": true,
+            "schema": {
+              "title": "Observation Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceSourceRow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OIDC Bearer": []
+          }
+        ],
+        "summary": "Source Row",
         "tags": [
           "reference-checks"
         ]

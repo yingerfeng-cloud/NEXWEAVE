@@ -85,7 +85,7 @@ export function AskCenter({
   onNavigate?: (path: string) => void;
 }) {
   const [releases, setReleases] = useState<KnowledgeRelease[]>([]);
-  const [releaseId, setReleaseId] = useState("");
+  const [explicitReleaseId, setExplicitReleaseId] = useState("");
   const [question, setQuestion] = useState("");
   const [strategy, setStrategy] = useState("KEYWORD");
   const [predicateFilter, setPredicateFilter] = useState("");
@@ -102,7 +102,6 @@ export function AskCenter({
     try {
       const result = await api.releases(spaceId);
       setReleases(result.items);
-      setReleaseId((current) => current || result.items[0]?.id || "");
     } catch (cause) {
       setError(failure(cause));
     }
@@ -113,7 +112,7 @@ export function AskCenter({
     pending.current = false;
     setBusy(false);
     setReleases([]);
-    setReleaseId("");
+    setExplicitReleaseId("");
     setAnswer(null);
     setQuestion("");
     setError("");
@@ -123,7 +122,6 @@ export function AskCenter({
       .then((result) => {
         if (!active) return;
         setReleases(result.items);
-        setReleaseId(result.items[0]?.id || "");
       })
       .catch((cause) => {
         if (active) setError(failure(cause));
@@ -135,13 +133,21 @@ export function AskCenter({
   }, [api, spaceId]);
   async function ask(event: FormEvent) {
     event.preventDefault();
-    if (pending.current || !releaseId || !question.trim()) return;
+    if (pending.current || !spaceId || !releases.length || !question.trim())
+      return;
     const epoch = ++requestEpoch.current;
     pending.current = true;
     setBusy(true);
     setError("");
     setAnswer(null);
     try {
+      const releaseId =
+        explicitReleaseId || (await api.stableReleaseId(spaceId));
+      if (epoch !== requestEpoch.current) return;
+      if (!releaseId) {
+        setError("当前空间没有可用的稳定发布。请选择一个已发布版本。");
+        return;
+      }
       const result = await api.askRelease(releaseId, {
         question: question.trim(),
         strategy,
@@ -184,17 +190,19 @@ export function AskCenter({
         <label>
           当前发布
           <select
-            value={releaseId}
+            value={explicitReleaseId}
             onChange={(event) => {
               requestEpoch.current += 1;
               pending.current = false;
               setBusy(false);
               setAnswer(null);
               setError("");
-              setReleaseId(event.target.value);
+              setExplicitReleaseId(event.target.value);
             }}
           >
-            {!releases.length && <option value="">暂无可查询发布</option>}
+            <option value="">
+              {releases.length ? "跟随稳定发布" : "暂无可查询发布"}
+            </option>
             {releases.map((item) => (
               <option value={item.id} key={item.id}>
                 {item.version}
@@ -350,7 +358,7 @@ export function AskCenter({
               <textarea
                 ref={questionRef}
                 value={question}
-                disabled={busy || !releaseId}
+                disabled={busy || !releases.length}
                 onChange={(event) => setQuestion(event.target.value)}
                 onKeyDown={(event) => {
                   if (
@@ -368,7 +376,7 @@ export function AskCenter({
             <button
               type="submit"
               className="primary"
-              disabled={busy || !releaseId || !question.trim()}
+              disabled={busy || !releases.length || !question.trim()}
             >
               {busy ? "查询中…" : "发送问题"}
             </button>

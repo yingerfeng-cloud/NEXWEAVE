@@ -18,9 +18,9 @@ from nexweave_api.errors import ApiProblem
 from nexweave_api.forecast_knowledge import ForecastKnowledgeService
 from nexweave_api.forecast_repository import ForecastRepository
 from nexweave_api.repository import _json_value
-from nexweave_contracts.reference import CheckWrite
-from nexweave_domain import DataClassification, Principal, new_uuid7
-from nexweave_domain.reference import Reference, parse_dataset
+from nexweave_contracts.reference import CheckWrite, ReferenceSourceRow
+from nexweave_domain import DataClassification, Principal, SemanticRuleViolation, new_uuid7
+from nexweave_domain.reference import Reference, csv_source_row, parse_dataset
 
 
 def scenario() -> dict[str, Any]:
@@ -470,6 +470,66 @@ class ReferenceRepository:
             "limitations": run["input"]["config"]["limitations"],
         }
 
+    async def source_row(
+        self, p: Principal, space: UUID, run_id: UUID, observation_id: str, trace: str
+    ) -> ReferenceSourceRow:
+        run = await self.run(p, space, run_id)
+        if run["status"] != "SUCCEEDED":
+            raise problem("REFERENCE_NOT_READY", "参考不可用", 409)
+
+        # Observation IDs are assigned at import using the dataset ID and original data row.
+        dataset_id, _, ordinal = observation_id.rpartition(":")
+        frozen = next((d for d in run["input"]["datasets"] if d["id"] == dataset_id), None)
+        missing = "在此分析版本绑定的原始 CSV 中找不到该数据行。"
+        if (
+            frozen is None
+            or not ordinal.isascii()
+            or not ordinal.isdecimal()
+            or len(ordinal) > len(str(frozen["row_count"]))
+        ):
+            raise problem("REFERENCE_SOURCE_ROW_NOT_FOUND", missing, 404)
+        row_index = int(ordinal)
+        if not 1 <= row_index <= frozen["row_count"] or ordinal != str(row_index):
+            raise problem("REFERENCE_SOURCE_ROW_NOT_FOUND", missing, 404)
+
+        source_id = UUID(frozen["source_version_id"])
+        mismatch = "原始 CSV 校验值与分析版本不一致，无法定位该数据行。"
+        try:
+            source, raw = await self.connector.source_bytes(p, space, source_id)
+        except SemanticRuleViolation as exc:
+            if exc.code != "SOURCE_CHECKSUM_MISMATCH":
+                raise
+            raise problem("REFERENCE_SOURCE_MISMATCH", mismatch, 409) from exc
+        if source["checksum"] != f"sha256:{frozen['sha256']}":
+            raise problem("REFERENCE_SOURCE_MISMATCH", mismatch, 409)
+        try:
+            columns, cells = await asyncio.to_thread(csv_source_row, raw, row_index)
+        except ValueError as exc:
+            raise problem("REFERENCE_SOURCE_ROW_NOT_FOUND", missing, 404) from exc
+
+        await self.source_gate(p, space, source_id)
+        async with self.database.engine.begin() as c:
+            await self.platform._insert_audit(
+                c,
+                principal=p,
+                space_id=space,
+                action="reference.source-row.viewed",
+                resource_type="SourceVersion",
+                resource_id=source_id,
+                trace_id=trace,
+                outcome="SUCCEEDED",
+                metadata={"run_id": str(run_id), "row_index": row_index},
+            )
+        return ReferenceSourceRow(
+            observation_id=observation_id,
+            source_version_id=source_id,
+            filename=frozen["filename"],
+            sha256=frozen["sha256"],
+            row_index=row_index,
+            columns=columns,
+            cells=cells,
+        )
+
     async def save_check(
         self, p: Principal, space: UUID, ident: UUID, body: CheckWrite, key: str, trace: str
     ) -> dict[str, Any]:
@@ -495,7 +555,12 @@ class ReferenceRepository:
             current = (
                 (
                     await c.execute(
-                        text("SELECT * FROM reference_checks WHERE id=:id FOR UPDATE"),
+                        text(
+                            "SELECT cr.*, cv.body->'observation_ids' AS observation_ids "
+                            "FROM reference_checks cr LEFT JOIN reference_check_versions cv "
+                            "ON cv.check_id=cr.id AND cv.version=cr.version "
+                            "WHERE cr.id=:id FOR UPDATE OF cr"
+                        ),
                         {"id": ident},
                     )
                 )
@@ -520,6 +585,12 @@ class ReferenceRepository:
                 raise problem(
                     "VERSION_CONFLICT",
                     "版本冲突或核查已提交；保留输入，请重新打开或新建检查单",
+                    409,
+                )
+            if current and set(current["observation_ids"] or ()) != ids:
+                raise problem(
+                    "CHECK_SCOPE_CONFLICT",
+                    "当前检查单绑定了原记录集合；更换核查对象时请新建检查单",
                     409,
                 )
             version = body.expected_version + 1

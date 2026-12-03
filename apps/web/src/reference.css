@@ -136,3 +136,18 @@
   top: 12px;
   z-index: 3;
 }
+.reference-source-row {
+  width: min(900px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  padding: 24px;
+  border: 1px solid var(--nw-line);
+  border-radius: 8px;
+  background: var(--nw-surface-2);
+  color: var(--nw-text);
+}
+.reference-source-row::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+.reference-source-row form {
+  margin-top: 16px;
+}

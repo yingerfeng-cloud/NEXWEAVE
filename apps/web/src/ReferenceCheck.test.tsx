@@ -4,19 +4,47 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
-import { afterEach, describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { ReferenceCheck } from "./ReferenceCheck";
+import { ReferenceSourceRow } from "./ReferenceSourceRow";
 import { NexweaveApi, ApiError } from "./api";
 import type { CheckInput, CheckRecord } from "./referenceTypes";
 
-afterEach(cleanup);
+const browserMethods = [
+  [
+    HTMLDialogElement.prototype,
+    "showModal",
+    function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+    },
+  ],
+  [HTMLElement.prototype, "scrollIntoView", vi.fn()],
+] as const;
+const originalMethods = browserMethods.map(([prototype, name]) =>
+  Object.getOwnPropertyDescriptor(prototype, name),
+);
+
+beforeEach(() => {
+  for (const [prototype, name, value] of browserMethods)
+    Object.defineProperty(prototype, name, { configurable: true, value });
+});
+afterEach(() => {
+  cleanup();
+  browserMethods.forEach(([prototype, name], index) => {
+    const original = originalMethods[index];
+    if (original) Object.defineProperty(prototype, name, original);
+    else Reflect.deleteProperty(prototype, name);
+  });
+});
 
 // Explicit synthetic UI fixtures; real CSV and HTTP/browser acceptance is recorded separately.
 function setup({
   failSave = true,
   failRefresh = false,
   initialChecks = [] as CheckRecord[],
+  saveGate = Promise.resolve(),
 } = {}) {
   const result = {
     observation_id: "fixture:1",
@@ -34,7 +62,7 @@ function setup({
   };
   const config = {
     title: "燃机排温异常核查",
-    categories: ["暂无法判断"],
+    categories: ["暂无法判断", "工况差异"],
     fields: [],
     features: ["a"],
     target: "y",
@@ -50,6 +78,14 @@ function setup({
     input: { config, datasets: [] },
     manifest: {},
   };
+  const rows = [1, 2].map((index) => ({
+    id: `fixture:${index}`,
+    source_year: 2014,
+    row_index: index,
+    values: { a: 1 },
+    quality_flags: [],
+    result: { ...result, observation_id: `fixture:${index}` },
+  }));
   let saved: unknown;
   let fail = failSave;
   const request = vi.fn(
@@ -66,20 +102,21 @@ function setup({
         return { items: initialChecks };
       }
       if (path.includes("/observations?"))
+        return { total: rows.length, items: rows };
+      if (path === "/runs/run-fixture/observations/fixture:2")
+        return { observation: rows[1], result: rows[1].result, checklist: [] };
+      if (path === "/runs/run-fixture/observations/fixture%3A2/source-row")
         return {
-          total: 1,
-          items: [
-            {
-              id: "fixture:1",
-              source_year: 2014,
-              row_index: 1,
-              values: { a: 1 },
-              quality_flags: [],
-              result,
-            },
-          ],
+          observation_id: rows[1].id,
+          source_version_id: "frozen-source-version",
+          filename: "synthetic.csv",
+          sha256: "synthetic-csv-hash",
+          row_index: 2,
+          columns: ["TAT"],
+          cells: ["549.350"],
         };
       if (path.startsWith("/checks/") && body) {
+        await saveGate;
         if (fail) {
           fail = false;
           throw new ApiError("Injected failure", 503);
@@ -105,6 +142,138 @@ function setup({
 }
 
 describe("reference checks", () => {
+  it("shows a missing original row without showing a different row", async () => {
+    const reference = vi
+      .fn()
+      .mockRejectedValue(
+        new ApiError(
+          "Original row unavailable",
+          404,
+          "REFERENCE_SOURCE_ROW_NOT_FOUND",
+        ),
+      );
+    render(
+      <ReferenceSourceRow
+        api={{ reference } as unknown as NexweaveApi}
+        spaceId="test-space"
+        runId="fixed-run"
+        observationId="dataset:27"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "找不到该数据行",
+    );
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(reference).toHaveBeenCalledWith(
+      "test-space",
+      "/runs/fixed-run/observations/dataset%3A27/source-row",
+    );
+  });
+
+  it("opens the selected original row and retains filters and review selection after closing", async () => {
+    const { api, request } = setup();
+    render(<ReferenceCheck api={api} spaceId="test-space" />);
+    await screen.findByLabelText("选择2014记录1");
+    fireEvent.change(screen.getByLabelText("年度"), {
+      target: { value: "2014" },
+    });
+    fireEvent.click(await screen.findByLabelText("选择2014记录1"));
+    const checkbox = screen.getByLabelText("选择2014记录2");
+    fireEvent.click(checkbox);
+    const row = checkbox.closest("tr")!;
+    fireEvent.click(within(row).getByRole("button", { name: "查看证据" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "查看此记录的原始行" }),
+    );
+    const dialog = screen.getByRole("dialog", { name: "原始 CSV 数据行" });
+    expect(await within(dialog).findByText("549.350")).toBeVisible();
+    expect(request).toHaveBeenCalledWith(
+      "test-space",
+      "/runs/run-fixture/observations/fixture%3A2/source-row",
+    );
+    fireEvent(dialog, new Event("close"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("年度")).toHaveValue("2014");
+    expect(screen.getByLabelText("选择2014记录1")).toBeChecked();
+    expect(checkbox).toBeChecked();
+  });
+
+  it("clears all manual fields when the selection or run changes", async () => {
+    const { api, request } = setup({ failSave: false });
+    render(<ReferenceCheck api={api} spaceId="test-space" />);
+    const first = await screen.findByLabelText("选择2014记录1");
+    const second = screen.getByLabelText("选择2014记录2");
+    const form = {
+      category: screen.getByLabelText("人工分类"),
+      basis: screen.getByLabelText("核查依据 / 实际检查结果"),
+      missing: screen.getByLabelText("待补信息"),
+      notes: screen.getByLabelText("备注"),
+    };
+    function fillDraft() {
+      fireEvent.change(form.category, { target: { value: "工况差异" } });
+      for (const field of [form.basis, form.missing, form.notes])
+        fireEvent.change(field, { target: { value: "上一对象的意见" } });
+    }
+    function expectEmptyDraft() {
+      expect(form.category).toHaveValue("暂无法判断");
+      for (const field of [form.basis, form.missing, form.notes])
+        expect(field).toHaveValue("");
+      expect(screen.getByRole("button", { name: "保存草稿" })).toBeDisabled();
+    }
+    fireEvent.click(first);
+    fillDraft();
+    fireEvent.click(second);
+    expectEmptyDraft();
+    fillDraft();
+    fireEvent.click(first);
+    expectEmptyDraft();
+    fillDraft();
+    fireEvent.change(screen.getByLabelText("分析版本"), {
+      target: { value: "run-fixture-next" },
+    });
+    fireEvent.click(await screen.findByLabelText("选择2014记录2"));
+    expectEmptyDraft();
+    expect(request.mock.calls.filter((call) => call[2])).toHaveLength(0);
+  });
+
+  it("does not apply an in-flight save response to a new selection", async () => {
+    let finishSave!: () => void;
+    const saveGate = new Promise<void>((resolve) => {
+      finishSave = resolve;
+    });
+    const { api, request } = setup({ failSave: false, saveGate });
+    render(<ReferenceCheck api={api} spaceId="test-space" />);
+    const first = await screen.findByLabelText("选择2014记录1");
+    fireEvent.click(first);
+    const basis = screen.getByLabelText("核查依据 / 实际检查结果");
+    const save = screen.getByRole("button", { name: "保存草稿" });
+    fireEvent.change(basis, { target: { value: "记录 A 的意见" } });
+    fireEvent.click(save);
+    fireEvent.click(first);
+    fireEvent.click(screen.getByLabelText("选择2014记录2"));
+    fireEvent.change(basis, { target: { value: "记录 B 的意见" } });
+    finishSave();
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(basis).toHaveValue("记录 B 的意见");
+    expect(screen.queryByText(/保存时的数值证据/)).not.toBeInTheDocument();
+    fireEvent.click(save);
+    await screen.findByText(/核查已保存草稿 · 版本 1/);
+    const [firstWrite, secondWrite] = request.mock.calls.filter(
+      (call) => call[2],
+    );
+    expect(secondWrite[1]).not.toBe(firstWrite[1]);
+    expect(firstWrite[2]).toMatchObject({
+      observation_ids: ["fixture:1"],
+      basis: "记录 A 的意见",
+    });
+    expect(secondWrite[2]).toMatchObject({
+      observation_ids: ["fixture:2"],
+      basis: "记录 B 的意见",
+      expected_version: 0,
+    });
+  });
+
   it("creates UUIDv7 check IDs initially, after a new check, and after changing runs", async () => {
     const { api, request } = setup({ failSave: false });
     render(<ReferenceCheck api={api} spaceId="test-space" />);

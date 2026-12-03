@@ -49,3 +49,4 @@ ADR-0039：[R1 Web 操作与 OIDC 会话](ADR-0039-r1-web-operation-closure.md)�
 ADR-0040：[R1 文本与预测可验收边界](ADR-0040-r1-text-forecast-acceptance.md)，本轮R1授权，执行延续至2026-10-18；包含真实Provider/投影、字面关系、协变量/取消、空间配置选择与审核投递恢复。B的旧失败保留；当前完整门禁仍有外部阻塞，见C报告。
 
 - [ADR-0041 观测参考与人工核查](ADR-0041-observation-reference-check.md)：11G 定向增量，不是平台 R2/M10。
+- [ADR-0043 核查对象、原始行与默认问答版本](ADR-0043-reference-review-remediation.md)：2026-12-02 第一轮复评整改。

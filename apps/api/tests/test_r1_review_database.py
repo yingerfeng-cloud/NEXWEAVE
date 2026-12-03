@@ -392,6 +392,7 @@ async def system(request):
             suite=UUID(suite["id"]),
             user=user,
             put=put,
+            app=app,
             client=client,
             headers=headers,
             claim_scope=getattr(request, "param", {}),

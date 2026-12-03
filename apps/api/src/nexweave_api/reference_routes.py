@@ -12,6 +12,7 @@ from nexweave_contracts.reference import (
     DatasetImport,
     ReferenceCreate,
     ReferenceKnowledge,
+    ReferenceSourceRow,
 )
 
 router = APIRouter(prefix="/api/v1/spaces/{space_id}/reference-checks", tags=["reference-checks"])
@@ -144,6 +145,19 @@ async def detail(
     principal: PrincipalDependency,
 ) -> dict[str, Any]:
     return await repo(request).detail(principal, space_id, run_id, observation_id)
+
+
+@router.get("/runs/{run_id}/observations/{observation_id}/source-row")
+async def source_row(
+    request: Request,
+    space_id: UUID,
+    run_id: UUID,
+    observation_id: str,
+    principal: PrincipalDependency,
+) -> ReferenceSourceRow:
+    return await repo(request).source_row(
+        principal, space_id, run_id, observation_id, _trace_id(request)
+    )
 
 
 @router.post("/runs/{run_id}/knowledge")

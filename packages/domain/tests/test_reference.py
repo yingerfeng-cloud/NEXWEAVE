@@ -8,7 +8,16 @@ from pathlib import Path
 
 import pytest
 
-from nexweave_domain.reference import KDTree, Reference, parse_dataset, quantile
+from nexweave_domain.reference import KDTree, Reference, csv_source_row, parse_dataset, quantile
+
+
+def test_csv_source_row_counts_records_after_header_and_keeps_original_cells():
+    source = '\ufeffAT,TAT\r\n"first\r\nrecord",530.00\r\n22.0,549.350\r\n'.encode()
+    assert csv_source_row(source, 1) == (["AT", "TAT"], ["first\r\nrecord", "530.00"])
+    assert csv_source_row(source, 2) == (["AT", "TAT"], ["22.0", "549.350"])
+    for invalid in (0, 3):
+        with pytest.raises(ValueError):
+            csv_source_row(source, invalid)
 
 
 def q(values, p):

@@ -104,6 +104,9 @@ const ACTION_MESSAGES: Record<string, string> = {
   REVIEW_VERSION_CHANGED: "被审正文已变化，请重新绑定当前版本并重审。",
   REVIEW_VERSION_REQUIRED:
     "此历史个案缺少权威被审版本，请重新绑定当前内容并重审。",
+  CHECK_SCOPE_CONFLICT: "当前检查单绑定了原记录集合。请为新对象新建检查单。",
+  REFERENCE_SOURCE_ROW_NOT_FOUND: "此分析版本的原始 CSV 中找不到该数据行。",
+  REFERENCE_SOURCE_MISMATCH: "原始 CSV 校验值与分析版本不一致。",
   MODEL_PROVIDER_UNAVAILABLE: "所选模型服务不可用，请检查模型配置后重试。",
 };
 
@@ -982,6 +985,19 @@ export class NexweaveApi {
     return this.request<ListResponse<KnowledgeRelease>>(
       `/spaces/${spaceId}/releases`,
     );
+  }
+
+  async stableReleaseId(spaceId: string): Promise<string | null> {
+    try {
+      const pointer = await this.request<{ release_id: string }>(
+        `/spaces/${spaceId}/release-pointer?channel=stable`,
+        { cache: "no-store" },
+      );
+      return pointer.release_id;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) return null;
+      throw cause;
+    }
   }
 
   forecastKnowledge(artifactId: string, releaseId: string, question: string) {

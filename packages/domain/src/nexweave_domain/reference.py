@@ -8,7 +8,8 @@ import heapq
 import io
 import math
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from itertools import islice
 from typing import Any
 
 
@@ -17,6 +18,25 @@ def quantile(values: list[float], p: float) -> float:
     h = (len(ordered) - 1) * p
     lo, hi = math.floor(h), math.ceil(h)
     return ordered[lo] + (ordered[hi] - ordered[lo]) * (h - lo)
+
+
+def _csv_records(raw: bytes) -> Iterator[list[str]]:
+    return csv.reader(io.StringIO(raw.decode("utf-8-sig")), strict=True)
+
+
+def csv_source_row(raw: bytes, row_index: int) -> tuple[list[str], list[str]]:
+    """Read the original 1-based data record, with the header excluded."""
+    if row_index < 1:
+        raise ValueError("Data row index must be positive")
+    try:
+        records = _csv_records(raw)
+        columns = next(records, [])
+        cells = next(islice(records, row_index - 1, row_index), None)
+    except (UnicodeError, csv.Error) as exc:
+        raise ValueError("Invalid CSV encoding or structure") from exc
+    if not columns or cells is None or len(cells) != len(columns):
+        raise ValueError("Original CSV data row not found")
+    return columns, cells
 
 
 def parse_dataset(
@@ -28,7 +48,7 @@ def parse_dataset(
         raise ValueError(f"{filename}: 文件不在场景输入白名单")
     columns = [f["key"] for f in config["fields"]]
     try:
-        table = list(csv.reader(io.StringIO(raw.decode("utf-8-sig")), strict=True))
+        table = list(_csv_records(raw))
     except (UnicodeError, csv.Error) as exc:
         raise ValueError(f"{filename}: CSV编码或结构错误") from exc
     if not table or table[0] != columns:

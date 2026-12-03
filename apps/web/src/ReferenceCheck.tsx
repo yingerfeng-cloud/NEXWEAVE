@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, messageOf, NexweaveApi } from "./api";
+import { ReferenceSourceRow } from "./ReferenceSourceRow";
 import { newUuid7 } from "./uuid7";
 import type { SourceUploadSession, KnowledgeRelease } from "./types";
 import type {
@@ -46,6 +47,7 @@ const errorText = (e: unknown) =>
   e instanceof ApiError && e.code === "DATASET_INVALID"
     ? e.rawMessage
     : messageOf(e);
+const defaultCategory = "暂无法判断";
 
 export function ReferenceCheck({
   api,
@@ -71,6 +73,7 @@ export function ReferenceCheck({
   });
   const [selected, setSelected] = useState<string[]>([]);
   const [detail, setDetail] = useState<Detail>();
+  const [sourceObservationId, setSourceObservationId] = useState<string>();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
@@ -81,7 +84,7 @@ export function ReferenceCheck({
   const [version, setVersion] = useState(0);
   const [saved, setSaved] = useState<CheckRecord>();
   const [checks, setChecks] = useState<CheckRecord[]>([]);
-  const [category, setCategory] = useState("暂无法判断");
+  const [category, setCategory] = useState(defaultCategory);
   const [basis, setBasis] = useState("");
   const [missing, setMissing] = useState("");
   const [notes, setNotes] = useState("");
@@ -98,6 +101,7 @@ export function ReferenceCheck({
   const controller = useRef<AbortController | null>(null);
   const generation = useRef(0);
   const detailRequest = useRef(0);
+  const checkContext = useRef(0);
   const saveRequest = useRef<{ body: string; key: string } | undefined>(
     undefined,
   );
@@ -196,17 +200,43 @@ export function ReferenceCheck({
   useEffect(() => {
     void loadRows();
   }, [loadRows]);
-  function chooseRun(id: string) {
-    detailRequest.current++;
-    setNotice("");
-    setRunId(id);
-    setSelected([]);
-    setDetail(undefined);
-    setKnowledge(undefined);
+  function resetCheck(message = "") {
+    checkContext.current++;
+    saveRequest.current = undefined;
     setSaved(undefined);
     setCheckId(newUuid7());
     setVersion(0);
+    setCategory(defaultCategory);
+    setBasis("");
+    setMissing("");
+    setNotes("");
+    setNotice(message);
+  }
+  const switchedTargetNotice =
+    saved || basis || missing || notes || category !== defaultCategory
+      ? "核查对象已切换。请为当前选中记录填写意见。"
+      : "";
+  function chooseRun(id: string) {
+    detailRequest.current++;
+    if (id !== runId) {
+      generation.current++;
+      setRows([]);
+      setTotal(0);
+    }
+    setRunId(id);
+    setSelected([]);
+    setDetail(undefined);
+    setSourceObservationId(undefined);
+    setKnowledge(undefined);
+    resetCheck(switchedTargetNotice);
     setOffset(0);
+  }
+  function selectObservation(id: string, checked: boolean) {
+    if (checked && selected.length >= 100) return;
+    resetCheck(switchedTargetNotice);
+    setSelected(
+      checked ? [...selected, id] : selected.filter((item) => item !== id),
+    );
   }
   async function importFiles(files: FileList | null) {
     if (!files || !config) return;
@@ -357,6 +387,7 @@ export function ReferenceCheck({
     }
   }
   async function save(status: "DRAFT" | "SUBMITTED") {
+    const context = checkContext.current;
     const input: CheckInput = {
       run_id: runId,
       observation_ids: selected,
@@ -380,28 +411,34 @@ export function ReferenceCheck({
         saveRequest.current.key,
         "PUT",
       );
-      setSaved(r);
-      setVersion(r.version);
-      setNotice(
-        `核查已${status === "DRAFT" ? "保存草稿" : "提交"} · 版本 ${r.version}`,
-      );
-      saveRequest.current = undefined;
-      await refresh().catch((e) =>
-        setError(`核查已保存，列表暂未更新；请重试读取。${errorText(e)}`),
-      );
+      if (context === checkContext.current) {
+        setSaved(r);
+        setVersion(r.version);
+        setNotice(
+          `核查已${status === "DRAFT" ? "保存草稿" : "提交"} · 版本 ${r.version}`,
+        );
+        saveRequest.current = undefined;
+      }
+      await refresh().catch((e) => {
+        if (context === checkContext.current)
+          setError(`核查已保存，列表暂未更新；请重试读取。${errorText(e)}`);
+      });
     } catch (e) {
-      setError(`${errorText(e)} 输入已保留，可重试。`);
+      if (context === checkContext.current)
+        setError(`${errorText(e)} 输入已保留，可重试。`);
     } finally {
       setBusy(false);
     }
   }
   async function reopen(id: string, v?: number) {
+    const context = ++checkContext.current;
     setBusy(true);
     setError("");
     try {
       const r = await read<CheckRecord>(
         `/checks/${id}${v ? `?version=${v}` : ""}`,
       );
+      if (context !== checkContext.current) return;
       chooseRun(r.run_id);
       setCheckId(r.id);
       setVersion(r.version);
@@ -413,11 +450,12 @@ export function ReferenceCheck({
       setNotes(r.notes);
       setNotice(`已重新打开版本 ${r.version}：展示保存时结果，不自动重算`);
     } catch (e) {
-      setError(errorText(e));
+      if (context === checkContext.current) setError(errorText(e));
     } finally {
       setBusy(false);
     }
   }
+  const checkFieldsDisabled = !selected.length || saved?.status === "SUBMITTED";
   if (!spaceId) return <p>请先选择知识空间。</p>;
   return (
     <main className="reference-page">
@@ -697,11 +735,7 @@ export function ReferenceCheck({
                       checked={selected.includes(r.id)}
                       disabled={saved?.status === "SUBMITTED"}
                       onChange={(e) =>
-                        setSelected(
-                          e.target.checked
-                            ? [...selected, r.id].slice(0, 100)
-                            : selected.filter((id) => id !== r.id),
-                        )
+                        selectObservation(r.id, e.target.checked)
                       }
                     />
                   </td>
@@ -804,11 +838,11 @@ export function ReferenceCheck({
                     <td>{fmt(n.distance)}</td>
                     <td>{n.values.TAT}</td>
                     <td>
-                      <a
-                        href={`/source-versions/${run?.input.datasets.find((d) => d.source_year === n.source_year)?.source_version_id}/preview`}
+                      <button
+                        onClick={() => setSourceObservationId(n.observation_id)}
                       >
-                        原始 CSV
-                      </a>
+                        查看原始行
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -816,11 +850,11 @@ export function ReferenceCheck({
             </table>
           </details>
           <p>
-            <a
-              href={`/source-versions/${run?.input.datasets.find((d) => d.source_year === detail.observation.source_year)?.source_version_id}/preview`}
+            <button
+              onClick={() => setSourceObservationId(detail.observation.id)}
             >
-              查看此记录的原始 CSV
-            </a>{" "}
+              查看此记录的原始行
+            </button>{" "}
             · 数据行 {detail.observation.row_index}（不含表头）
           </p>
           <h3>已审核知识</h3>
@@ -915,14 +949,15 @@ export function ReferenceCheck({
       <section className="panel">
         <h2>4 · 人工核查与保存</h2>
         <p>
-          所选记录和分析版本随检查单保存。人工意见不形成知识审核批准或故障标签。
+          本表单对应当前分析版本的 {selected.length} 条选中记录。
+          人工意见不形成知识审核批准或故障标签。
         </p>
         <div className="reference-form">
           <label>
             人工分类
             <select
               value={category}
-              disabled={saved?.status === "SUBMITTED"}
+              disabled={checkFieldsDisabled}
               onChange={(e) => setCategory(e.target.value)}
             >
               {config?.categories.map((x) => (
@@ -934,7 +969,7 @@ export function ReferenceCheck({
             核查依据 / 实际检查结果
             <textarea
               value={basis}
-              disabled={saved?.status === "SUBMITTED"}
+              disabled={checkFieldsDisabled}
               onChange={(e) => setBasis(e.target.value)}
             />
           </label>
@@ -942,7 +977,7 @@ export function ReferenceCheck({
             待补信息
             <textarea
               value={missing}
-              disabled={saved?.status === "SUBMITTED"}
+              disabled={checkFieldsDisabled}
               onChange={(e) => setMissing(e.target.value)}
             />
           </label>
@@ -950,7 +985,7 @@ export function ReferenceCheck({
             备注
             <textarea
               value={notes}
-              disabled={saved?.status === "SUBMITTED"}
+              disabled={checkFieldsDisabled}
               onChange={(e) => setNotes(e.target.value)}
             />
           </label>
@@ -979,17 +1014,7 @@ export function ReferenceCheck({
           >
             提交核查记录
           </button>
-          <button
-            onClick={() => {
-              setCheckId(newUuid7());
-              setVersion(0);
-              setSaved(undefined);
-              setBasis("");
-              setMissing("");
-              setNotes("");
-              setNotice("新检查单：请填写人工依据");
-            }}
-          >
+          <button onClick={() => resetCheck("新检查单：请填写人工依据")}>
             新建检查单
           </button>
         </div>
@@ -1014,6 +1039,11 @@ export function ReferenceCheck({
                   年 / 记录 {r.observation_id.split(":").at(-1)} · 实测{" "}
                   {fmt(r.actual)} · 参考 {fmt(r.reference)} · 区间 [
                   {fmt(r.lower)}, {fmt(r.upper)}] · 残差 {fmt(r.residual)}
+                  <button
+                    onClick={() => setSourceObservationId(r.observation_id)}
+                  >
+                    查看原始行
+                  </button>
                 </p>
               ))}
             </details>
@@ -1031,7 +1061,11 @@ export function ReferenceCheck({
               ))}
             </details>
             {Array.from({ length: saved.version }, (_, i) => (
-              <button key={i} onClick={() => void reopen(saved.id, i + 1)}>
+              <button
+                key={i}
+                disabled={busy}
+                onClick={() => void reopen(saved.id, i + 1)}
+              >
                 查看版本 {i + 1}
               </button>
             ))}
@@ -1040,7 +1074,11 @@ export function ReferenceCheck({
         <h3>已保存检查单</h3>
         {checks.length ? (
           checks.map((c) => (
-            <button key={c.id} onClick={() => void reopen(c.id)}>
+            <button
+              key={c.id}
+              disabled={busy}
+              onClick={() => void reopen(c.id)}
+            >
               {c.category} · {labels[c.status]} · v{c.version} · 检查单 {c.id} ·{" "}
               保存于{" "}
               <time dateTime={c.updated_at}>{formatSavedAt(c.updated_at)}</time>{" "}
@@ -1051,6 +1089,15 @@ export function ReferenceCheck({
           <p>暂无检查单。</p>
         )}
       </section>
+      {sourceObservationId && (
+        <ReferenceSourceRow
+          api={api}
+          spaceId={spaceId}
+          runId={runId}
+          observationId={sourceObservationId}
+          onClose={() => setSourceObservationId(undefined)}
+        />
+      )}
     </main>
   );
 }

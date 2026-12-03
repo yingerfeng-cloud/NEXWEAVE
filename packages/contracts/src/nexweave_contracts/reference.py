@@ -30,3 +30,13 @@ class CheckWrite(ContractModel):
 class ReferenceKnowledge(ContractModel):
     release_id: UUID
     question: str = Field(min_length=1, max_length=500)
+
+
+class ReferenceSourceRow(ContractModel):
+    observation_id: str
+    source_version_id: UUID
+    filename: str
+    sha256: str
+    row_index: int = Field(ge=1)
+    columns: list[str]
+    cells: list[str]
